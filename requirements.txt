@@ -1,0 +1,8 @@
+fastapi
+uvicorn[standard]
+google-genai
+duckduckgo-search
+# The maintained successor to duckduckgo-search; backend imports DDGS from here.
+ddgs
+python-dotenv
+pydantic

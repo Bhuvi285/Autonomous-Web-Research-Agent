@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#f6f7fb" />
+  <title>Research Desk | Web Research Agent</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
+  <style>
+    body { background: radial-gradient(ellipse at 15% 0%, #e8efff 0, transparent 38%), #f7f8fc; }
+    .prose-report h1,.prose-report h2,.prose-report h3 { color:#172554; font-weight:700; margin:1.5rem 0 .65rem; }
+    .prose-report h1 { font-size:1.75rem; }
+    .prose-report h2 { font-size:1.3rem; border-bottom:1px solid #e5e7eb; padding-bottom:.4rem; }
+    .prose-report h3 { font-size:1.08rem; }
+    .prose-report p,.prose-report ul,.prose-report ol { margin:.8rem 0; line-height:1.75; color:#374151; }
+    .prose-report ul,.prose-report ol { padding-left:1.5rem; }
+    .prose-report ul { list-style:disc; } .prose-report ol { list-style:decimal; }
+    .prose-report a { color:#4f46e5; text-decoration:underline; text-underline-offset:2px; }
+    .prose-report blockquote { border-left:3px solid #a5b4fc; padding-left:1rem; color:#6b7280; }
+    .prose-report code { background:#f1f5f9; border-radius:.25rem; padding:.1rem .3rem; font-size:.9em; }
+  </style>
+</head>
+<body class="min-h-screen text-slate-800 antialiased">
+  <main class="mx-auto max-w-4xl px-5 py-12 sm:py-16">
+    <header class="mb-9">
+      <div class="mb-4 inline-flex items-center gap-2 rounded-full border border-indigo-100 bg-white/80 px-3 py-1.5 text-xs font-semibold tracking-wide text-indigo-700 shadow-sm">
+        <span aria-hidden="true">✦</span> YOUR AI RESEARCH ASSISTANT
+      </div>
+      <h1 class="text-4xl font-bold tracking-tight text-slate-950 sm:text-5xl">Research Desk</h1>
+      <p class="mt-3 max-w-2xl text-base leading-7 text-slate-600">Explore a question, gather useful sources, and get a clear report you can follow up on.</p>
+    </header>
+
+    <section class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-7" aria-labelledby="research-heading">
+      <h2 id="research-heading" class="mb-4 text-sm font-semibold text-slate-700">What would you like to research?</h2>
+      <form id="research-form" class="space-y-4">
+        <label for="topic" class="sr-only">Research topic</label>
+        <textarea id="topic" rows="3" maxlength="500" required placeholder="For example: How are solid-state batteries different from lithium-ion batteries?" class="w-full resize-y rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900 shadow-inner shadow-slate-100 outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"></textarea>
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p class="text-xs text-slate-500">The agent may make several web searches to answer your question.</p>
+          <button id="submit-button" type="submit" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-200 disabled:cursor-not-allowed disabled:opacity-60">
+            <span id="button-spinner" class="hidden h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true"></span>
+            <span id="button-label">Start Research</span>
+            <span id="button-arrow" aria-hidden="true">→</span>
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <p id="error-message" role="alert" class="mt-5 hidden rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"></p>
+
+    <section id="activity-section" class="mt-6 hidden rounded-2xl border border-slate-200 bg-white/80 p-5 shadow-sm" aria-labelledby="activity-heading" aria-live="polite">
+      <div class="mb-3 flex items-center justify-between">
+        <h2 id="activity-heading" class="text-sm font-semibold text-slate-700">Agent Activity Log</h2>
+        <span id="activity-status" class="text-xs text-slate-500"></span>
+      </div>
+      <ol id="activity-list" class="space-y-2 text-sm text-slate-600"></ol>
+    </section>
+
+    <section id="report-section" class="mt-6 hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8" aria-labelledby="report-heading">
+      <div class="mb-5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-indigo-600">
+        <span aria-hidden="true">✧</span> Research Report
+      </div>
+      <article id="report" class="prose-report max-w-none"></article>
+    </section>
+
+    <footer class="mt-10 text-center text-xs text-slate-400">Research can be incomplete. Follow source links for important decisions.</footer>
+  </main>
+
+  <script>
+    // Change this if you run FastAPI on a different machine or port.
+    const API_URL = "http://127.0.0.1:8000/research";
+    const form = document.querySelector("#research-form");
+    const topicInput = document.querySelector("#topic");
+    const button = document.querySelector("#submit-button");
+    const spinner = document.querySelector("#button-spinner");
+    const buttonLabel = document.querySelector("#button-label");
+    const buttonArrow = document.querySelector("#button-arrow");
+    const activitySection = document.querySelector("#activity-section");
+    const activityList = document.querySelector("#activity-list");
+    const activityStatus = document.querySelector("#activity-status");
+    const reportSection = document.querySelector("#report-section");
+    const report = document.querySelector("#report");
+    const errorMessage = document.querySelector("#error-message");
+
+    function setLoading(isLoading) {
+      button.disabled = isLoading;
+      spinner.classList.toggle("hidden", !isLoading);
+      buttonArrow.classList.toggle("hidden", isLoading);
+      buttonLabel.textContent = isLoading ? "Researching…" : "Start Research";
+    }
+
+    function showError(message) {
+      errorMessage.textContent = message;
+      errorMessage.classList.remove("hidden");
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const topic = topicInput.value.trim();
+      if (!topic) return;
+
+      errorMessage.classList.add("hidden");
+      reportSection.classList.add("hidden");
+      report.textContent = "";
+      activityList.replaceChildren();
+      activitySection.classList.remove("hidden");
+      activityStatus.textContent = "Working";
+      const initialStep = document.createElement("li");
+      initialStep.className = "flex items-start gap-2";
+      initialStep.innerHTML = '<span class="mt-0.5 text-indigo-500" aria-hidden="true">•</span><span>Sending your topic to the research agent…</span>';
+      activityList.append(initialStep);
+      setLoading(true);
+
+      try {
+        const response = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ topic })
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          const detail = typeof data.detail === "string" ? data.detail : "The research request could not be completed.";
+          throw new Error(detail);
+        }
+
+        activityList.replaceChildren();
+        (data.steps || []).forEach((step) => {
+          const item = document.createElement("li");
+          item.className = "flex items-start gap-2";
+          const bullet = document.createElement("span");
+          bullet.className = "mt-0.5 text-indigo-500";
+          bullet.setAttribute("aria-hidden", "true");
+          bullet.textContent = "•";
+          const text = document.createElement("span");
+          text.textContent = step;
+          item.append(bullet, text);
+          activityList.append(item);
+        });
+        activityStatus.textContent = "Complete";
+        // marked parses the Markdown report returned by the backend.
+        const renderedMarkdown = marked.parse(data.summary || "No report was returned.");
+        report.innerHTML = DOMPurify.sanitize(renderedMarkdown);
+        reportSection.classList.remove("hidden");
+      } catch (error) {
+        activityStatus.textContent = "Stopped";
+        const networkFailure = error instanceof TypeError;
+        showError(networkFailure
+          ? `Could not reach the backend at ${API_URL}. Make sure it is running, then try again.`
+          : error.message);
+      } finally {
+        setLoading(false);
+      }
+    });
+  </script>
+</body>
+</html>
